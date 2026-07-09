@@ -1,0 +1,73 @@
+2026-07-07 20:01:26 [info     ] app.startup                    model=deepseek-v4-flash
+INFO:     127.0.0.1:58752 - "GET /health HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58751 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58782 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58785 - "GET /api/v1/auth/me HTTP/1.1" 200 OK
+2026-07-07 20:02:01 [info     ] supervisor.start               request_id=5f764ff4-b785-4cde-a09d-70f722023aef scene=homepage user_id=user_001
+2026-07-07 20:02:01 [info     ] agent.success                  agent=product_rec latency_ms=4.0
+2026-07-07 20:02:11 [info     ] agent.success                  agent=user_profile latency_ms=9570.3
+2026-07-07 20:02:11 [info     ] agent.success                  agent=inventory latency_ms=49.3
+2026-07-07 20:02:50 [info     ] agent.success                  agent=product_rec latency_ms=39005.8
+2026-07-07 20:02:53 [info     ] agent.success                  agent=marketing_copy latency_ms=3841.4
+2026-07-07 20:02:53 [info     ] supervisor.complete            copy_count=4 product_count=4 request_id=5f764ff4-b785-4cde-a09d-70f722023aef total_latency_ms=52425.6
+INFO:     127.0.0.1:58787 - "GET /api/v1/me/recommendations?num_items=4 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58888 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58888 - "GET /static/app.css HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58889 - "GET /static/app.js HTTP/1.1" 200 OK
+INFO:     127.0.0.1:58889 - "GET /favicon.ico HTTP/1.1" 404 Not Found
+INFO:     127.0.0.1:58905 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+2026-07-07 20:04:00 [info     ] supervisor.start               request_id=85631515-9710-4f1a-920d-06e3e613e3da scene=homepage user_id=user_001
+2026-07-07 20:04:00 [info     ] agent.success                  agent=product_rec latency_ms=3.7
+2026-07-07 20:04:04 [info     ] agent.success                  agent=user_profile latency_ms=3623.8
+2026-07-07 20:04:04 [info     ] agent.success                  agent=inventory latency_ms=14.1
+2026-07-07 20:04:43 [info     ] agent.success                  agent=product_rec latency_ms=39606.4
+2026-07-07 20:04:50 [info     ] agent.success                  agent=marketing_copy latency_ms=6117.3
+2026-07-07 20:04:50 [info     ] supervisor.complete            copy_count=6 product_count=6 request_id=85631515-9710-4f1a-920d-06e3e613e3da total_latency_ms=49355.7
+INFO:     127.0.0.1:58905 - "GET /api/v1/me/recommendations?num_items=6 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59077 - "GET / HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59077 - "GET /static/app.css HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:59078 - "GET /static/app.js HTTP/1.1" 304 Not Modified
+INFO:     127.0.0.1:59078 - "GET /api/v1/auth/me HTTP/1.1" 200 OK
+2026-07-07 20:05:54 [info     ] supervisor.start               request_id=f80f1e9e-ca21-4b2a-b2ca-4c60c543305c scene=homepage user_id=user_001
+2026-07-07 20:05:54 [info     ] agent.success                  agent=product_rec latency_ms=4.9
+2026-07-07 20:06:03 [info     ] agent.success                  agent=user_profile latency_ms=9438.3
+2026-07-07 20:06:03 [info     ] agent.success                  agent=inventory latency_ms=7.8
+INFO:     127.0.0.1:59097 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+INFO:     127.0.0.1:59098 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+2026-07-07 20:06:33 [info     ] supervisor.start               request_id=4593cbd9-1cac-49fc-9bf6-80835b39d957 scene=homepage user_id=user_001
+2026-07-07 20:06:33 [info     ] agent.success                  agent=product_rec latency_ms=9.3
+2026-07-07 20:06:36 [info     ] agent.success                  agent=user_profile latency_ms=2757.9
+2026-07-07 20:06:36 [info     ] agent.success                  agent=inventory latency_ms=11.7
+2026-07-07 20:06:40 [info     ] supervisor.start               request_id=b7b5f152-7579-4050-b5d4-c9c8ba105518 scene=homepage user_id=user_002
+2026-07-07 20:06:40 [info     ] agent.success                  agent=product_rec latency_ms=8.0
+2026-07-07 20:06:41 [info     ] agent.success                  agent=product_rec latency_ms=37953.5
+2026-07-07 20:06:45 [info     ] agent.success                  agent=user_profile latency_ms=5179.8
+2026-07-07 20:06:45 [info     ] agent.success                  agent=inventory latency_ms=7.8
+2026-07-07 20:06:48 [info     ] agent.success                  agent=marketing_copy latency_ms=6782.4
+2026-07-07 20:06:48 [info     ] supervisor.complete            copy_count=6 product_count=6 request_id=f80f1e9e-ca21-4b2a-b2ca-4c60c543305c total_latency_ms=54184.3
+INFO:     127.0.0.1:59078 - "GET /api/v1/me/recommendations?num_items=6 HTTP/1.1" 200 OK
+2026-07-07 20:06:52 [info     ] agent.success                  agent=product_rec latency_ms=16231.2
+2026-07-07 20:06:55 [info     ] agent.success                  agent=marketing_copy latency_ms=3561.2
+2026-07-07 20:06:55 [info     ] supervisor.complete            copy_count=6 product_count=6 request_id=4593cbd9-1cac-49fc-9bf6-80835b39d957 total_latency_ms=22563.2
+INFO:     127.0.0.1:59125 - "GET /api/v1/me/recommendations?num_items=6 HTTP/1.1" 200 OK
+2026-07-07 20:07:23 [info     ] agent.success                  agent=product_rec latency_ms=37317.2
+2026-07-07 20:07:27 [info     ] agent.success                  agent=marketing_copy latency_ms=4296.1
+2026-07-07 20:07:27 [info     ] supervisor.complete            copy_count=6 product_count=6 request_id=b7b5f152-7579-4050-b5d4-c9c8ba105518 total_latency_ms=46861.9
+INFO:     127.0.0.1:59128 - "GET /api/v1/me/recommendations?num_items=6 HTTP/1.1" 200 OK
+2026-07-07 20:11:48 [info     ] supervisor.start               request_id=985e6f24-346c-406c-8d98-353a001f167c scene=homepage user_id=user_002
+2026-07-07 20:11:48 [info     ] agent.success                  agent=product_rec latency_ms=5.5
+2026-07-07 20:11:51 [info     ] agent.success                  agent=user_profile latency_ms=3264.9
+2026-07-07 20:11:51 [info     ] agent.success                  agent=inventory latency_ms=7.3
+2026-07-07 20:12:21 [info     ] agent.success                  agent=product_rec latency_ms=29898.8
+2026-07-07 20:12:26 [info     ] agent.success                  agent=marketing_copy latency_ms=5353.1
+2026-07-07 20:12:26 [info     ] supervisor.complete            copy_count=6 product_count=6 request_id=985e6f24-346c-406c-8d98-353a001f167c total_latency_ms=38526.2
+INFO:     127.0.0.1:59398 - "GET /api/v1/me/recommendations?num_items=6 HTTP/1.1" 200 OK
+INFO:     127.0.0.1:64490 - "POST /api/v1/auth/login HTTP/1.1" 200 OK
+2026-07-07 21:06:53 [info     ] supervisor.start               request_id=4fc3dbdd-6e84-449a-a4f8-d423ef3f2311 scene=homepage user_id=user_003
+2026-07-07 21:06:53 [info     ] agent.success                  agent=product_rec latency_ms=4.8
+2026-07-07 21:07:06 [info     ] agent.success                  agent=user_profile latency_ms=12067.3
+2026-07-07 21:07:06 [info     ] agent.success                  agent=inventory latency_ms=8.3
+2026-07-07 21:07:26 [info     ] agent.success                  agent=product_rec latency_ms=20880.4
+2026-07-07 21:07:33 [info     ] agent.success                  agent=marketing_copy latency_ms=6696.6
+2026-07-07 21:07:33 [info     ] supervisor.complete            copy_count=6 product_count=6 request_id=4fc3dbdd-6e84-449a-a4f8-d423ef3f2311 total_latency_ms=39653.4
+INFO:     127.0.0.1:64490 - "GET /api/v1/me/recommendations?num_items=6 HTTP/1.1" 200 OK

@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>智能电商推荐</title>
+    <link rel="stylesheet" href="/static/app.css" />
+  </head>
+  <body>
+    <main class="shell">
+      <section class="login-view" id="loginView">
+        <div class="brand-panel">
+          <div class="brand-mark">AI</div>
+          <h1>智能电商推荐</h1>
+          <p>登录后自动读取用户画像、库存和商品数据，生成首页推荐。</p>
+          <div class="demo-accounts">
+            <span>测试账号</span>
+            <button type="button" class="ghost-chip" data-demo="alice">alice</button>
+            <button type="button" class="ghost-chip" data-demo="judy21">judy21</button>
+            <button type="button" class="ghost-chip" data-demo="david99">david99</button>
+          </div>
+        </div>
+
+        <form class="login-card" id="loginForm">
+          <div>
+            <h2>账号登录</h2>
+            <p>默认密码：123456</p>
+          </div>
+          <label>
+            <span>用户名</span>
+            <input id="username" name="username" autocomplete="username" value="alice" required />
+          </label>
+          <label>
+            <span>密码</span>
+            <input id="password" name="password" type="password" autocomplete="current-password" value="123456" required />
+          </label>
+          <button class="primary-button" type="submit">登录并查看推荐</button>
+          <div class="form-message" id="loginMessage" role="status"></div>
+        </form>
+      </section>
+
+      <section class="home-view hidden" id="homeView">
+        <header class="topbar">
+          <div>
+            <div class="eyebrow">首页推荐</div>
+            <h1 id="welcomeTitle">为你推荐</h1>
+          </div>
+          <div class="topbar-actions">
+            <button class="icon-button" id="refreshButton" type="button" title="刷新推荐" aria-label="刷新推荐">
+              ↻
+            </button>
+            <button class="text-button" id="logoutButton" type="button">退出</button>
+          </div>
+        </header>
+
+        <div class="status-strip">
+          <div>
+            <span>用户</span>
+            <strong id="userMeta">-</strong>
+          </div>
+          <div>
+            <span>推荐来源</span>
+            <strong id="sourceMeta">-</strong>
+          </div>
+          <div>
+            <span>库存可售</span>
+            <strong id="inventoryMeta">-</strong>
+          </div>
+        </div>
+
+        <div class="notice" id="homeMessage" role="status">正在生成首页推荐...</div>
+        <section class="product-grid" id="productGrid"></section>
+      </section>
+    </main>
+
+    <script src="/static/app.js"></script>
+  </body>
+</html>

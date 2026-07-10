@@ -45,6 +45,10 @@ class PipelineState(TypedDict, total=False):
     user_id: str
     scene: str
     num_items: int
+    page: int
+    category: str | None
+    query: str | None
+    exclude_ids: list[str]
     context: dict[str, Any]
     experiment_group: str
     experiment_config: dict[str, Any]
@@ -239,6 +243,10 @@ async def product_recall_node(state: PipelineState) -> PipelineState:
     result = await product_rec_agent.run(
         user_profile=None,
         num_items=int(state.get("num_items", 10)) * 2,
+        page=state.get("page", 1),
+        category=state.get("category"),
+        query=state.get("query"),
+        exclude_ids=state.get("exclude_ids", []),
     )
     state["raw_products"] = getattr(result, "products", [])
     state["agent_results"]["product_recall"] = result
@@ -260,6 +268,10 @@ async def rerank_node(state: PipelineState) -> PipelineState:
     result = await product_rec_agent.run(
         user_profile=state.get("user_profile"),
         num_items=int(state.get("num_items", 10)) * 2,
+        page=state.get("page", 1),
+        category=state.get("category"),
+        query=state.get("query"),
+        exclude_ids=state.get("exclude_ids", []),
         use_llm=use_llm,
     )
     state["ranked_products"] = getattr(result, "products", state.get("raw_products", []))
@@ -405,6 +417,9 @@ def _homepage_cache_key(state: PipelineState) -> str:
         "user_id": state["user_id"],
         "scene": state.get("scene", "homepage"),
         "num_items": int(state.get("num_items", 10)),
+        "page": int(state.get("page", 1)),
+        "category": state.get("category"),
+        "query": state.get("query"),
         "experiment_group": state.get("experiment_group", "control"),
         "context": state.get("context", {}),
     }

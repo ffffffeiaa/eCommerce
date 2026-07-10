@@ -3,76 +3,134 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>智能电商推荐</title>
+    <title>AI 智能电商推荐</title>
     <link rel="stylesheet" href="/static/app.css" />
+    <!-- Load Vue 3 via CDN -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
   </head>
   <body>
-    <main class="shell">
-      <section class="login-view" id="loginView">
-        <div class="brand-panel">
-          <div class="brand-mark">AI</div>
-          <h1>智能电商推荐</h1>
-          <p>登录后自动读取用户画像、库存和商品数据，生成首页推荐。</p>
-          <div class="demo-accounts">
-            <span>测试账号</span>
-            <button type="button" class="ghost-chip" data-demo="alice">alice</button>
-            <button type="button" class="ghost-chip" data-demo="judy21">judy21</button>
-            <button type="button" class="ghost-chip" data-demo="david99">david99</button>
-          </div>
-        </div>
+    <div id="app" class="app-container" v-cloak>
+      
+      <!-- Login View -->
+      <transition name="fade">
+        <section v-if="!isLoggedIn" class="login-view">
+          <div class="login-card glass">
+            <div>
+              <h1>AIA 智能电商推荐</h1>
+              <p>登录后自动读取用户画像、库存和商品数据，生成首页推荐。</p>
+            </div>
+            
+            <form @submit.prevent="handleLogin" class="form-group" style="gap: 1.5rem;">
+              <div class="form-group">
+                <label>用户名</label>
+                <input v-model="loginForm.username" required placeholder="输入用户名" />
+              </div>
+              <div class="form-group">
+                <label>密码</label>
+                <input v-model="loginForm.password" type="password" required placeholder="默认密码：123456" />
+              </div>
+              <button type="submit" class="btn btn-primary" :disabled="loading.login">
+                <span v-if="loading.login" class="loading-spinner"></span>
+                <span v-else>登录并查看推荐</span>
+              </button>
+              <div v-if="error.login" class="error-msg">{{ error.login }}</div>
+            </form>
 
-        <form class="login-card" id="loginForm">
-          <div>
-            <h2>账号登录</h2>
-            <p>默认密码：123456</p>
+            <div>
+              <p>测试账号体验：</p>
+              <div class="demo-accounts">
+                <button v-for="user in ['alice', 'judy21', 'david99']" :key="user" 
+                        @click="setDemoUser(user)" class="demo-chip" type="button">
+                  {{ user }}
+                </button>
+              </div>
+            </div>
           </div>
-          <label>
-            <span>用户名</span>
-            <input id="username" name="username" autocomplete="username" value="alice" required />
-          </label>
-          <label>
-            <span>密码</span>
-            <input id="password" name="password" type="password" autocomplete="current-password" value="123456" required />
-          </label>
-          <button class="primary-button" type="submit">登录并查看推荐</button>
-          <div class="form-message" id="loginMessage" role="status"></div>
-        </form>
-      </section>
+        </section>
+      </transition>
 
-      <section class="home-view hidden" id="homeView">
-        <header class="topbar">
-          <div>
-            <div class="eyebrow">首页推荐</div>
-            <h1 id="welcomeTitle">为你推荐</h1>
+      <!-- Home View -->
+      <transition name="fade">
+        <section v-if="isLoggedIn" class="home-view">
+          <header class="topbar">
+            <div>
+              <h1>为你推荐</h1>
+              <div style="color: var(--text-secondary); font-size: 0.9rem; margin-top: 0.25rem;">
+                基于你的偏好：{{ user?.preferred_categories?.join(' / ') || '通用偏好' }}
+              </div>
+            </div>
+            <div class="user-info">
+              <span>{{ user?.display_name || user?.username }}</span>
+              <button @click="handleLogout" class="btn btn-outline" style="padding: 0.5rem 1rem;">退出</button>
+            </div>
+          </header>
+
+          <div class="search-filter-bar">
+            <div class="search-box">
+              <span class="search-icon">🔍</span>
+              <input v-model="searchQuery" @keyup.enter="handleSearch" placeholder="搜索商品名称或描述..." />
+            </div>
+            <button @click="handleSearch" class="btn btn-primary" :disabled="loading.products">搜索</button>
+            <button @click="resetFilters" class="btn btn-outline">重置</button>
           </div>
-          <div class="topbar-actions">
-            <button class="icon-button" id="refreshButton" type="button" title="刷新推荐" aria-label="刷新推荐">
-              ↻
+
+          <div class="category-tabs">
+            <button 
+              v-for="cat in categories" 
+              :key="cat.id" 
+              class="category-tab" 
+              :class="{ active: currentCategory === cat.id }"
+              @click="setCategory(cat.id)"
+            >
+              {{ cat.name }}
             </button>
-            <button class="text-button" id="logoutButton" type="button">退出</button>
           </div>
-        </header>
 
-        <div class="status-strip">
-          <div>
-            <span>用户</span>
-            <strong id="userMeta">-</strong>
+          <div v-if="error.products" class="error-msg" style="margin-bottom: 2rem;">
+            {{ error.products }}
           </div>
-          <div>
-            <span>推荐来源</span>
-            <strong id="sourceMeta">-</strong>
-          </div>
-          <div>
-            <span>库存可售</span>
-            <strong id="inventoryMeta">-</strong>
-          </div>
-        </div>
 
-        <div class="notice" id="homeMessage" role="status">正在生成首页推荐...</div>
-        <section class="product-grid" id="productGrid"></section>
-      </section>
-    </main>
+          <transition-group name="list" tag="div" class="product-grid">
+            <article v-for="product in products" :key="product.product_id" class="product-card glass">
+              <div class="product-header">
+                <div>
+                  <div class="product-brand">{{ product.brand || '精选品牌' }} · {{ product.category }}</div>
+                  <h3 class="product-title" :title="product.name">{{ product.name }}</h3>
+                </div>
+              </div>
+              <div style="display: flex; justify-content: space-between; align-items: baseline;">
+                <div class="product-price">¥{{ Number(product.price).toLocaleString('zh-CN') }}</div>
+                <div class="tag">库存 {{ product.stock }}</div>
+              </div>
+              <div class="product-tags">
+                <span v-for="tag in (product.tags || []).slice(0, 3)" :key="tag" class="tag">
+                  {{ tag }}
+                </span>
+              </div>
+              <div class="product-copy">
+                {{ getMarketingCopy(product.product_id) || product.description || '根据你的近期偏好推荐。' }}
+              </div>
+            </article>
+          </transition-group>
 
-    <script src="/static/app.js"></script>
+          <div v-if="products.length === 0 && !loading.products" style="text-align: center; color: var(--text-secondary); padding: 3rem;">
+            没有找到相关商品
+          </div>
+
+          <div class="load-more" v-if="products.length > 0 || loading.products">
+            <button @click="loadMore" class="btn btn-primary" :disabled="loading.products">
+              <span v-if="loading.products" class="loading-spinner"></span>
+              <span v-else>加载更多商品</span>
+            </button>
+          </div>
+          
+        </section>
+      </transition>
+    </div>
+
+    <script src="/static/app.js?v=2"></script>
+    <style>
+      [v-cloak] { display: none; }
+    </style>
   </body>
 </html>

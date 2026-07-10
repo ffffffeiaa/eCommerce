@@ -57,9 +57,14 @@ class ProductRecAgent(BaseAgent):
     async def _execute(self, **kwargs: Any) -> ProductRecResult:
         user_profile: UserProfile | None = kwargs.get("user_profile")
         num_items: int = kwargs.get("num_items", 10)
+        page: int = kwargs.get("page", 1)
+        category: str | None = kwargs.get("category")
+        query: str | None = kwargs.get("query")
+        exclude_ids: list[str] | None = kwargs.get("exclude_ids")
         use_llm: bool = kwargs.get("use_llm", True)
 
-        candidates = await self._recall(user_profile, num_items * 3)
+        offset = (page - 1) * num_items
+        candidates = await self._recall(user_profile, num_items * 3, offset, category, query, exclude_ids)
         if not candidates:
             return ProductRecResult(
                 success=True,
@@ -90,10 +95,13 @@ class ProductRecAgent(BaseAgent):
                     if len(final_products) >= num_items:
                         break
 
+        # Scattering Mechanism ("打散机制"): interleave products from different categories
+        scattered_products = self._scatter_products(final_products)
+
         return ProductRecResult(
             success=True,
-            products=final_products[:num_items],
-            recall_strategy=f"mysql_products+{rerank_mode}_rerank",
+            products=scattered_products[:num_items],
+            recall_strategy=f"mysql_products+{rerank_mode}_rerank_scattered",
             data={
                 "candidate_count": len(candidates),
                 "reranked": len(ranked_ids),
@@ -103,9 +111,24 @@ class ProductRecAgent(BaseAgent):
             confidence=0.8,
         )
 
-    async def _recall(self, profile: UserProfile | None, limit: int) -> list[Product]:
+    def _scatter_products(self, products: list[Product]) -> list[Product]:
+        """Interleave products from different categories to ensure diversity."""
+        category_map = {}
+        for p in products:
+            category_map.setdefault(p.category, []).append(p)
+        
+        scattered = []
+        while any(category_map.values()):
+            for category in list(category_map.keys()):
+                if category_map[category]:
+                    scattered.append(category_map[category].pop(0))
+        return scattered
+
+    async def _recall(
+        self, profile: UserProfile | None, limit: int, offset: int, category: str | None, query: str | None, exclude_ids: list[str] | None = None
+    ) -> list[Product]:
         preferred_categories = profile.preferred_categories if profile else []
-        return await asyncio.to_thread(fetch_products, limit, preferred_categories)
+        return await asyncio.to_thread(fetch_products, limit, offset, preferred_categories, category, query, exclude_ids)
 
     def _rule_rerank(
         self, profile: UserProfile | None, candidates: list[Product], num_items: int

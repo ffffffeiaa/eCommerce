@@ -7,7 +7,7 @@ from typing import Any
 
 import structlog
 import uvicorn
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, BackgroundTasks
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
@@ -31,7 +31,7 @@ from services.auth import (
     get_current_user,
 )
 from services.metrics import MetricsCollector
-
+from services.database import fetch_products, get_user_pool, save_user_pool, fetch_products_by_ids
 logger = structlog.get_logger()
 settings = get_settings()
 
@@ -96,21 +96,123 @@ async def me(user: AuthUser = Depends(get_current_user)):
     return user
 
 
-@app.get("/api/v1/me/recommendations", response_model=RecommendationResponse)
-async def my_recommendations(
-    num_items: int = 6,
-    user: AuthUser = Depends(get_current_user),
-):
+import asyncio
+
+async def refill_recommendation_pool(user: AuthUser, exclude_ids: list[str]):
     request = RecommendationRequest(
         user_id=user.user_id,
         scene="homepage",
-        num_items=max(1, min(num_items, 10)),
+        num_items=100,
+        page=1,
+        exclude_ids=exclude_ids,
         context={
             "preferred_categories": user.preferred_categories,
             "segments": user.segments,
         },
     )
     response = await _recommend_with_graph(request)
+    new_pool_items = [
+        {
+            "product_id": p.product_id,
+            "marketing_copy": next((m["copy"] for m in response.marketing_copies if m["product_id"] == p.product_id), "")
+        }
+        for p in response.products
+    ]
+    
+    pool_data = await asyncio.to_thread(get_user_pool, user.user_id)
+    pool = pool_data["pool"]
+    seen = pool_data["seen"]
+    
+    pool.extend(new_pool_items)
+    if len(pool) > 300:
+        pool = pool[-300:]
+        
+    await asyncio.to_thread(save_user_pool, user.user_id, pool, seen, 0)
+
+@app.get("/api/v1/me/recommendations", response_model=RecommendationResponse)
+async def my_recommendations(
+    background_tasks: BackgroundTasks,
+    num_items: int = 15,
+    page: int = 1,
+    category: str | None = None,
+    query: str | None = None,
+    user: AuthUser = Depends(get_current_user),
+):
+    import time
+    start_time = time.time()
+    
+    num_items = max(1, min(num_items, 15))
+    
+    # Decouple Category/Search from Agent
+    if (category and category != "all") or query:
+        offset = (max(1, page) - 1) * num_items
+        products = await asyncio.to_thread(
+            fetch_products, num_items, offset, user.preferred_categories, category, query
+        )
+        return RecommendationResponse(
+            request_id=f"direct_{user.user_id}_{int(time.time())}",
+            user_id=user.user_id,
+            scene="category_search",
+            products=products,
+            marketing_copies=[],
+            total_latency_ms=(time.time() - start_time) * 1000,
+            agent_results={"recall_source": "mysql_direct"}
+        )
+
+    # Cache Pool Mechanism for "All Recommendations"
+    pool_data = await asyncio.to_thread(get_user_pool, user.user_id)
+    pool = pool_data["pool"]
+    seen = pool_data["seen"]
+    consumed_count = pool_data["consumed_count"]
+    
+    # If pool is exhausted or initially empty, refill synchronously
+    if len(pool) < num_items:
+        request = RecommendationRequest(
+            user_id=user.user_id,
+            scene="homepage",
+            num_items=100,
+            page=1,
+            exclude_ids=seen,
+            context={"preferred_categories": user.preferred_categories, "segments": user.segments},
+        )
+        response = await _recommend_with_graph(request)
+        new_pool_items = [
+            {"product_id": p.product_id, "marketing_copy": next((m["copy"] for m in response.marketing_copies if m["product_id"] == p.product_id), "")}
+            for p in response.products
+        ]
+        pool.extend(new_pool_items)
+        if len(pool) > 300:
+            pool = pool[-300:]
+        consumed_count = 0
+        
+    # Pop items from the pool
+    popped_items = pool[:num_items]
+    pool = pool[num_items:]
+    
+    popped_ids = [item["product_id"] for item in popped_items]
+    seen.extend(popped_ids)
+    consumed_count += len(popped_items)
+    
+    # Async Trigger for Refill
+    if consumed_count >= 60:
+        background_tasks.add_task(refill_recommendation_pool, user, seen.copy())
+        consumed_count = 0
+        
+    await asyncio.to_thread(save_user_pool, user.user_id, pool, seen, consumed_count)
+    
+    # Hydrate products
+    products = await asyncio.to_thread(fetch_products_by_ids, popped_ids)
+    marketing_copies = [{"product_id": item["product_id"], "copy": item["marketing_copy"]} for item in popped_items]
+    
+    response = RecommendationResponse(
+        request_id=f"pool_{user.user_id}_{int(time.time())}",
+        user_id=user.user_id,
+        scene="homepage_pool",
+        products=products,
+        marketing_copies=marketing_copies,
+        total_latency_ms=(time.time() - start_time) * 1000,
+        agent_results={"recall_source": "pool_cache", "consumed_count": consumed_count}
+    )
     _collect_metrics(response)
     return response
 
@@ -139,6 +241,9 @@ async def _recommend_with_graph(request: RecommendationRequest) -> Recommendatio
             "user_id": request.user_id,
             "scene": request.scene,
             "num_items": request.num_items,
+            "page": request.page,
+            "category": request.category,
+            "query": request.query,
             "context": request.context,
         }
     )

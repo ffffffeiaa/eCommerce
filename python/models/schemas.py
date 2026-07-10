@@ -47,6 +47,10 @@ class RecommendationRequest(BaseModel):
     user_id: str
     scene: str = "homepage"
     num_items: int = 10
+    page: int = 1
+    category: str | None = None
+    query: str | None = None
+    exclude_ids: list[str] = Field(default_factory=list)
     context: dict[str, Any] = Field(default_factory=dict)
 
 

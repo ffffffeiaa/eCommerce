@@ -65,6 +65,15 @@ def ensure_cache_tables() -> None:
           updated_at DATETIME NOT NULL
         )
         """,
+        """
+        CREATE TABLE IF NOT EXISTS user_recommendation_pool (
+          user_id VARCHAR(64) PRIMARY KEY,
+          pool_json TEXT NOT NULL,
+          seen_json TEXT NOT NULL,
+          consumed_count INT NOT NULL DEFAULT 0,
+          updated_at DATETIME NOT NULL
+        )
+        """,
     ]
     with get_engine().begin() as conn:
         for statement in statements:
@@ -111,20 +120,58 @@ def fetch_products_by_ids(product_ids: list[str]) -> list[Product]:
 
 def fetch_products(
     limit: int,
+    offset: int = 0,
     preferred_categories: list[str] | None = None,
+    category: str | None = None,
+    query: str | None = None,
+    exclude_ids: list[str] | None = None,
 ) -> list[Product]:
     """Fetch active products from MySQL for recommendation recall."""
-    limit = max(1, min(int(limit), 50))
+    # When using exclude_ids, limit might need to be higher, but we allow 100 for pool refill
+    limit = max(1, min(int(limit), 100))
+    offset = max(0, int(offset))
     preferred_categories = [c for c in (preferred_categories or []) if c]
+    exclude_ids = [str(pid) for pid in (exclude_ids or []) if pid]
 
-    params: dict[str, Any] = {"limit": limit}
+    params: dict[str, Any] = {"limit": limit, "offset": offset}
     order_parts: list[str] = []
+    where_clauses: list[str] = ["p.is_active = TRUE"]
+
+    if category:
+        category_map = {
+            "electronics": ["手机", "家电", "电脑", "摄影", "平板", "显示器", "智能家居", "外设", "耳机", "游戏机", "配件", "笔记本"],
+            "clothing": ["服饰", "箱包", "穿戴", "配饰", "鞋靴", "运动"],
+            "food": ["食品", "生鲜"],
+            "home": ["家居", "百货", "厨电", "图书", "文具", "玩具", "宠物", "文娱"],
+            "beauty": ["美妆", "个护", "健康", "母婴"]
+        }
+        mapped_cats = category_map.get(category, [category])
+        
+        cat_params = []
+        for i, cat in enumerate(mapped_cats):
+            k = f"cat_match_{i}"
+            params[k] = cat
+            cat_params.append(f":{k}")
+            
+        where_clauses.append(f"p.category IN ({', '.join(cat_params)})")
+
+    if query:
+        params["query"] = f"%{query}%"
+        where_clauses.append("(p.name LIKE :query OR p.description LIKE :query)")
+
+    if exclude_ids:
+        exclude_params = []
+        for idx, ex_id in enumerate(exclude_ids):
+            key = f"ex_{idx}"
+            params[key] = ex_id
+            exclude_params.append(f":{key}")
+        where_clauses.append(f"p.product_id NOT IN ({', '.join(exclude_params)})")
 
     if preferred_categories:
         category_params = []
-        for idx, category in enumerate(preferred_categories):
-            key = f"category_{idx}"
-            params[key] = category
+        for idx, pref_category in enumerate(preferred_categories):
+            key = f"pref_category_{idx}"
+            params[key] = pref_category
             category_params.append(f":{key}")
         order_parts.append(
             f"CASE WHEN p.category IN ({', '.join(category_params)}) THEN 0 ELSE 1 END"
@@ -137,6 +184,8 @@ def fetch_products(
             "p.updated_at DESC",
         ]
     )
+
+    where_sql = " AND ".join(where_clauses)
 
     sql = text(
         f"""
@@ -154,9 +203,9 @@ def fetch_products(
           p.image_url
         FROM products p
         LEFT JOIN inventory i ON i.product_id = p.product_id
-        WHERE p.is_active = TRUE
+        WHERE {where_sql}
         ORDER BY {', '.join(order_parts)}
-        LIMIT :limit
+        LIMIT :limit OFFSET :offset
         """
     )
 
@@ -261,6 +310,66 @@ def save_user_profile_cache(
                 params,
             )
 
+
+def get_user_pool(user_id: str) -> dict[str, Any]:
+    ensure_cache_tables()
+    sql = text(
+        """
+        SELECT pool_json, seen_json, consumed_count
+        FROM user_recommendation_pool
+        WHERE user_id = :user_id
+        LIMIT 1
+        """
+    )
+    with get_engine().connect() as conn:
+        row = conn.execute(sql, {"user_id": user_id}).mappings().first()
+    
+    if not row:
+        return {"pool": [], "seen": [], "consumed_count": 0}
+        
+    return {
+        "pool": _json_list_of_dicts(row["pool_json"]),
+        "seen": _json_list(row["seen_json"]),
+        "consumed_count": int(row["consumed_count"])
+    }
+
+def save_user_pool(user_id: str, pool: list[dict[str, str]], seen: list[str], consumed_count: int) -> None:
+    ensure_cache_tables()
+    now = _utcnow()
+    params = {
+        "user_id": user_id,
+        "pool_json": _json_dumps(pool),
+        "seen_json": _json_dumps(seen),
+        "consumed_count": consumed_count,
+        "updated_at": now
+    }
+    with get_engine().begin() as conn:
+        result = conn.execute(
+            text(
+                """
+                UPDATE user_recommendation_pool
+                SET pool_json = :pool_json,
+                    seen_json = :seen_json,
+                    consumed_count = :consumed_count,
+                    updated_at = :updated_at
+                WHERE user_id = :user_id
+                """
+            ),
+            params
+        )
+        if result.rowcount == 0:
+            conn.execute(
+                text(
+                    """
+                    INSERT INTO user_recommendation_pool (
+                      user_id, pool_json, seen_json, consumed_count, updated_at
+                    ) VALUES (
+                      :user_id, :pool_json, :seen_json, :consumed_count, :updated_at
+                    )
+                    """
+                ),
+                params
+            )
 
 def fetch_cached_homepage_recommendation(
     cache_key: str,

@@ -1,162 +1,168 @@
-const tokenKey = "ecom_access_token";
+const { createApp, ref, reactive, onMounted, computed } = Vue;
 
-const loginView = document.querySelector("#loginView");
-const homeView = document.querySelector("#homeView");
-const loginForm = document.querySelector("#loginForm");
-const loginMessage = document.querySelector("#loginMessage");
-const homeMessage = document.querySelector("#homeMessage");
-const productGrid = document.querySelector("#productGrid");
-const welcomeTitle = document.querySelector("#welcomeTitle");
-const userMeta = document.querySelector("#userMeta");
-const sourceMeta = document.querySelector("#sourceMeta");
-const inventoryMeta = document.querySelector("#inventoryMeta");
+const TOKEN_KEY = "ecom_access_token";
+const PAGE_SIZE = 15;
 
+const app = createApp({
+  setup() {
+    const isLoggedIn = ref(false);
+    const user = ref(null);
+    const loginForm = reactive({ username: 'alice', password: '123456' });
+    const loading = reactive({ login: false, products: false });
+    const error = reactive({ login: '', products: '' });
+    
+    // Pagination & Filter state
+    const products = ref([]);
+    const marketingCopies = ref(new Map());
+    const currentPage = ref(1);
+    const searchQuery = ref('');
+    const currentCategory = ref('all');
+    
+    const categories = [
+      { id: 'all', name: '全部推荐' },
+      { id: 'electronics', name: '数码家电' },
+      { id: 'clothing', name: '服饰箱包' },
+      { id: 'food', name: '食品生鲜' },
+      { id: 'home', name: '家居日用' },
+      { id: 'beauty', name: '美妆个护' }
+    ];
 
-document.querySelectorAll("[data-demo]").forEach((button) => {
-  button.addEventListener("click", () => {
-    document.querySelector("#username").value = button.dataset.demo;
-    document.querySelector("#password").value = "123456";
-  });
-});
-
-loginForm.addEventListener("submit", async (event) => {
-  event.preventDefault();
-  setLoginMessage("正在登录...", false);
-  const formData = new FormData(loginForm);
-  try {
-    const payload = {
-      username: String(formData.get("username") || "").trim(),
-      password: String(formData.get("password") || ""),
+    const apiFetch = async (url, options = {}) => {
+      const headers = {
+        "Content-Type": "application/json",
+        ...(options.headers || {}),
+      };
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (token) headers.Authorization = `Bearer ${token}`;
+      
+      const response = await fetch(url, { ...options, headers });
+      const text = await response.text();
+      const data = text ? JSON.parse(text) : {};
+      if (!response.ok) {
+        throw new Error(data.detail || `请求失败：${response.status}`);
+      }
+      return data;
     };
-    const data = await apiFetch("/api/v1/auth/login", {
-      method: "POST",
-      body: JSON.stringify(payload),
+
+    const setDemoUser = (username) => {
+      loginForm.username = username;
+      loginForm.password = '123456';
+    };
+
+    const handleLogin = async () => {
+      loading.login = true;
+      error.login = '';
+      try {
+        const payload = {
+          username: loginForm.username.trim(),
+          password: loginForm.password,
+        };
+        const data = await apiFetch("/api/v1/auth/login", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        localStorage.setItem(TOKEN_KEY, data.access_token);
+        user.value = data.user;
+        isLoggedIn.value = true;
+        await fetchProducts(true);
+      } catch (err) {
+        error.login = err.message || "登录失败";
+      } finally {
+        loading.login = false;
+      }
+    };
+
+    const handleLogout = () => {
+      localStorage.removeItem(TOKEN_KEY);
+      isLoggedIn.value = false;
+      user.value = null;
+      products.value = [];
+      currentPage.value = 1;
+    };
+
+    const fetchProducts = async (isNewSearch = false) => {
+      if (isNewSearch) {
+        currentPage.value = 1;
+        products.value = [];
+        marketingCopies.value.clear();
+      }
+      
+      loading.products = true;
+      error.products = '';
+      
+      try {
+        let url = `/api/v1/me/recommendations?num_items=${PAGE_SIZE}&page=${currentPage.value}`;
+        if (currentCategory.value !== 'all') {
+          url += `&category=${encodeURIComponent(currentCategory.value)}`;
+        }
+        if (searchQuery.value.trim()) {
+          url += `&query=${encodeURIComponent(searchQuery.value.trim())}`;
+        }
+        
+        const data = await apiFetch(url);
+        
+        // Append products
+        const newProducts = data.products || [];
+        products.value = [...products.value, ...newProducts];
+        
+        // Save marketing copies
+        (data.marketing_copies || []).forEach(item => {
+          marketingCopies.value.set(item.product_id, item.copy);
+        });
+        
+      } catch (err) {
+        error.products = err.message || "加载商品失败";
+      } finally {
+        loading.products = false;
+      }
+    };
+
+    const handleSearch = () => {
+      fetchProducts(true);
+    };
+
+    const setCategory = (catId) => {
+      currentCategory.value = catId;
+      fetchProducts(true);
+    };
+
+    const resetFilters = () => {
+      searchQuery.value = '';
+      currentCategory.value = 'all';
+      fetchProducts(true);
+    };
+
+    const loadMore = () => {
+      currentPage.value++;
+      fetchProducts();
+    };
+
+    const getMarketingCopy = (productId) => {
+      return marketingCopies.value.get(productId);
+    };
+
+    // Initialization
+    onMounted(async () => {
+      const token = localStorage.getItem(TOKEN_KEY);
+      if (token) {
+        try {
+          user.value = await apiFetch("/api/v1/auth/me");
+          isLoggedIn.value = true;
+          await fetchProducts(true);
+        } catch {
+          localStorage.removeItem(TOKEN_KEY);
+        }
+      }
     });
-    localStorage.setItem(tokenKey, data.access_token);
-    showHome(data.user);
-    await loadRecommendations();
-  } catch (error) {
-    setLoginMessage(error.message || "登录失败", true);
+
+    return {
+      isLoggedIn, user, loginForm, loading, error,
+      products, categories, currentCategory, searchQuery,
+      handleLogin, handleLogout, setDemoUser,
+      handleSearch, setCategory, resetFilters, loadMore,
+      getMarketingCopy
+    };
   }
 });
 
-document.querySelector("#logoutButton").addEventListener("click", () => {
-  localStorage.removeItem(tokenKey);
-  showLogin();
-});
-
-document.querySelector("#refreshButton").addEventListener("click", loadRecommendations);
-
-bootstrap();
-
-async function bootstrap() {
-  const token = localStorage.getItem(tokenKey);
-  if (!token) {
-    showLogin();
-    return;
-  }
-  try {
-    const user = await apiFetch("/api/v1/auth/me");
-    showHome(user);
-    await loadRecommendations();
-  } catch {
-    localStorage.removeItem(tokenKey);
-    showLogin();
-  }
-}
-
-async function loadRecommendations() {
-  setHomeMessage("正在生成首页推荐...", false);
-  productGrid.innerHTML = "";
-  try {
-    const data = await apiFetch("/api/v1/me/recommendations?num_items=6");
-    renderRecommendations(data);
-  } catch (error) {
-    setHomeMessage(error.message || "推荐加载失败", true);
-  }
-}
-
-function renderRecommendations(data) {
-  const recData = data.agent_results?.product_rec?.data || {};
-  const inv = data.agent_results?.inventory || {};
-  sourceMeta.textContent = recData.recall_source || "mysql";
-  inventoryMeta.textContent = `${inv.data?.available_count ?? "-"} / ${inv.data?.total_checked ?? "-"} 可售`;
-
-  const copies = new Map((data.marketing_copies || []).map((item) => [item.product_id, item.copy]));
-  productGrid.innerHTML = "";
-  for (const product of data.products || []) {
-    productGrid.appendChild(productCard(product, copies.get(product.product_id)));
-  }
-  setHomeMessage(`已生成 ${data.products.length} 个推荐商品，用时 ${Math.round(data.total_latency_ms)}ms`, false);
-}
-
-function productCard(product, copy) {
-  const card = document.createElement("article");
-  card.className = "product-card";
-  const tags = (product.tags || []).slice(0, 3).map((tag) => `<span class="tag">${escapeHtml(tag)}</span>`).join("");
-  card.innerHTML = `
-    <div class="product-media">${escapeHtml(product.category.slice(0, 2) || "品")}</div>
-    <div>
-      <div class="product-title">${escapeHtml(product.name)}</div>
-      <div class="product-meta">${escapeHtml(product.brand || "精选品牌")} · ${escapeHtml(product.category)}</div>
-    </div>
-    <div class="price-line">
-      <span class="price">¥${Number(product.price).toLocaleString("zh-CN")}</span>
-      <span class="stock">库存 ${product.stock}</span>
-    </div>
-    <div class="tag-row">${tags}</div>
-    <div class="copy">${escapeHtml(copy || product.description || "根据你的近期偏好推荐。")}</div>
-  `;
-  return card;
-}
-
-async function apiFetch(url, options = {}) {
-  const headers = {
-    "Content-Type": "application/json",
-    ...(options.headers || {}),
-  };
-  const token = localStorage.getItem(tokenKey);
-  if (token) {
-    headers.Authorization = `Bearer ${token}`;
-  }
-  const response = await fetch(url, { ...options, headers });
-  const text = await response.text();
-  const data = text ? JSON.parse(text) : {};
-  if (!response.ok) {
-    throw new Error(data.detail || `请求失败：${response.status}`);
-  }
-  return data;
-}
-
-function showHome(user) {
-  loginView.classList.add("hidden");
-  homeView.classList.remove("hidden");
-  welcomeTitle.textContent = `${user.display_name}，为你推荐`;
-  userMeta.textContent = `${user.username} · ${(user.preferred_categories || []).join(" / ") || "通用偏好"}`;
-}
-
-function showLogin() {
-  homeView.classList.add("hidden");
-  loginView.classList.remove("hidden");
-  productGrid.innerHTML = "";
-  setLoginMessage("", false);
-}
-
-function setLoginMessage(message, isError) {
-  loginMessage.textContent = message;
-  loginMessage.classList.toggle("error", isError);
-}
-
-function setHomeMessage(message, isError) {
-  homeMessage.textContent = message;
-  homeMessage.classList.toggle("error", isError);
-}
-
-function escapeHtml(value) {
-  return String(value)
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#039;");
-}
+app.mount('#app');

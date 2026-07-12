@@ -52,7 +52,7 @@ import hashlib
 from sqlalchemy import create_engine, text
 
 # 你的数据库连接配置
-DATABASE_URL = os.getenv("ECOM_DATABASE_URL", "mysql+pymysql://root:123456@127.0.0.1:3306/ecommerce?charset=utf8mb4")
+DATABASE_URL = os.getenv("ECOM_DATABASE_URL", "mysql+pymysql://root:ecommerce123@127.0.0.1:3306/ecommerce?charset=utf8mb4")
 
 
 def generate_custom_hash(username, password="123456"):

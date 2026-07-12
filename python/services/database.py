@@ -311,65 +311,7 @@ def save_user_profile_cache(
             )
 
 
-def get_user_pool(user_id: str) -> dict[str, Any]:
-    ensure_cache_tables()
-    sql = text(
-        """
-        SELECT pool_json, seen_json, consumed_count
-        FROM user_recommendation_pool
-        WHERE user_id = :user_id
-        LIMIT 1
-        """
-    )
-    with get_engine().connect() as conn:
-        row = conn.execute(sql, {"user_id": user_id}).mappings().first()
-    
-    if not row:
-        return {"pool": [], "seen": [], "consumed_count": 0}
-        
-    return {
-        "pool": _json_list_of_dicts(row["pool_json"]),
-        "seen": _json_list(row["seen_json"]),
-        "consumed_count": int(row["consumed_count"])
-    }
-
-def save_user_pool(user_id: str, pool: list[dict[str, str]], seen: list[str], consumed_count: int) -> None:
-    ensure_cache_tables()
-    now = _utcnow()
-    params = {
-        "user_id": user_id,
-        "pool_json": _json_dumps(pool),
-        "seen_json": _json_dumps(seen),
-        "consumed_count": consumed_count,
-        "updated_at": now
-    }
-    with get_engine().begin() as conn:
-        result = conn.execute(
-            text(
-                """
-                UPDATE user_recommendation_pool
-                SET pool_json = :pool_json,
-                    seen_json = :seen_json,
-                    consumed_count = :consumed_count,
-                    updated_at = :updated_at
-                WHERE user_id = :user_id
-                """
-            ),
-            params
-        )
-        if result.rowcount == 0:
-            conn.execute(
-                text(
-                    """
-                    INSERT INTO user_recommendation_pool (
-                      user_id, pool_json, seen_json, consumed_count, updated_at
-                    ) VALUES (
-                      :user_id, :pool_json, :seen_json, :consumed_count, :updated_at
-                    )
-                    """
-                ),
-                params
-            )
+# Pool functions moved to redis_client.py
 
 def fetch_cached_homepage_recommendation(
     cache_key: str,

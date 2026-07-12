@@ -31,7 +31,8 @@ from services.auth import (
     get_current_user,
 )
 from services.metrics import MetricsCollector
-from services.database import fetch_products, get_user_pool, save_user_pool, fetch_products_by_ids
+from services.database import fetch_products, fetch_products_by_ids
+from services.redis_client import get_user_pool, save_user_pool
 logger = structlog.get_logger()
 settings = get_settings()
 
@@ -63,13 +64,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-static_dir = os.path.join(os.path.dirname(__file__), "static")
-app.mount("/static", StaticFiles(directory=static_dir), name="static")
-
-
-@app.get("/")
-async def index():
-    return FileResponse(os.path.join(static_dir, "index.html"))
+# Frontend is now served separately via Vite on port 5173
 
 
 @app.get("/health")
@@ -119,7 +114,7 @@ async def refill_recommendation_pool(user: AuthUser, exclude_ids: list[str]):
         for p in response.products
     ]
     
-    pool_data = await asyncio.to_thread(get_user_pool, user.user_id)
+    pool_data = await get_user_pool(user.user_id)
     pool = pool_data["pool"]
     seen = pool_data["seen"]
     
@@ -127,7 +122,7 @@ async def refill_recommendation_pool(user: AuthUser, exclude_ids: list[str]):
     if len(pool) > 300:
         pool = pool[-300:]
         
-    await asyncio.to_thread(save_user_pool, user.user_id, pool, seen, 0)
+    await save_user_pool(user.user_id, pool, seen, 0)
 
 @app.get("/api/v1/me/recommendations", response_model=RecommendationResponse)
 async def my_recommendations(
@@ -160,7 +155,7 @@ async def my_recommendations(
         )
 
     # Cache Pool Mechanism for "All Recommendations"
-    pool_data = await asyncio.to_thread(get_user_pool, user.user_id)
+    pool_data = await get_user_pool(user.user_id)
     pool = pool_data["pool"]
     seen = pool_data["seen"]
     consumed_count = pool_data["consumed_count"]
@@ -198,7 +193,7 @@ async def my_recommendations(
         background_tasks.add_task(refill_recommendation_pool, user, seen.copy())
         consumed_count = 0
         
-    await asyncio.to_thread(save_user_pool, user.user_id, pool, seen, consumed_count)
+    await save_user_pool(user.user_id, pool, seen, consumed_count)
     
     # Hydrate products
     products = await asyncio.to_thread(fetch_products_by_ids, popped_ids)

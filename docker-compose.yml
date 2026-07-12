@@ -8,13 +8,11 @@ services:
       dockerfile: Dockerfile
     ports:
       - "8000:8000"
+    env_file:
+      - ./python/.env
     environment:
-      - ECOM_LLM_API_KEY=${ECOM_LLM_API_KEY:-your_api_key_here}
-      - ECOM_LLM_BASE_URL=${ECOM_LLM_BASE_URL:-https://api.minimax.chat/v1}
-      - ECOM_LLM_MODEL=${ECOM_LLM_MODEL:-MiniMax-M1}
       - ECOM_REDIS_URL=redis://redis:6379/0
-      - ECOM_MILVUS_HOST=milvus
-      - ECOM_DATABASE_URL=sqlite:///./ecommerce.db
+      - ECOM_DATABASE_URL=mysql+pymysql://root:ecommerce123@mysql:3306/ecommerce?charset=utf8mb4
     depends_on:
       - redis
     restart: unless-stopped
@@ -29,18 +27,18 @@ services:
     command: redis-server --appendonly yes
     restart: unless-stopped
 
-  # Milvus - Vector Database (standalone mode)
-  milvus:
-    image: milvusdb/milvus:v2.4-latest
-    ports:
-      - "19530:19530"
-      - "9091:9091"
-    environment:
-      - ETCD_USE_EMBED=true
-      - COMMON_STORAGETYPE=local
-    volumes:
-      - milvus_data:/var/lib/milvus
-    restart: unless-stopped
+  # Milvus - Vector Database (standalone mode) (Unused in current code)
+  # milvus:
+  #   image: milvusdb/milvus:v2.4.0  # Or another valid tag if you ever want to re-enable
+  #   ports:
+  #     - "19530:19530"
+  #     - "9091:9091"
+  #   environment:
+  #     - ETCD_USE_EMBED=true
+  #     - COMMON_STORAGETYPE=local
+  #   volumes:
+  #     - milvus_data:/var/lib/milvus
+  #   restart: unless-stopped
 
   # MySQL - Business Data
   mysql:
@@ -52,6 +50,18 @@ services:
       - MYSQL_DATABASE=ecommerce
     volumes:
       - mysql_data:/var/lib/mysql
+    restart: unless-stopped
+
+  # Vue 3 Frontend
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: ecom_frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - api
     restart: unless-stopped
 
 volumes:
